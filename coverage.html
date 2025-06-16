@@ -1,0 +1,597 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>steamwebdraft: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/gorcon/steamweb/steamwebdraft/client.go (78.7%)</option>
+				
+				<option value="file1">github.com/gorcon/steamweb/steamwebdraft/config.go (76.5%)</option>
+				
+				<option value="file2">github.com/gorcon/steamweb/steamwebdraft/request.go (48.6%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package steamweb
+
+import (
+        "context"
+        "encoding/json"
+        "errors"
+        "fmt"
+        "io"
+        "net"
+        "net/http"
+        "sort"
+        "strings"
+)
+
+const (
+        GetPlayerBansURL = "/ISteamUser/GetPlayerBans/v1?key=%s&amp;steamids=%s"
+        GetServerListURL = "/IGameServersService/GetServerList/v1?key=%s&amp;limit=%d&amp;filter=%s"
+)
+
+var (
+        ErrWrongStatusCode = errors.New("wrong status code")
+        ErrEmptyResponse   = errors.New("empty response")
+)
+
+// Client is http client for getting requests to ISteamUser api.
+type Client struct {
+        config *Config
+        http   *http.Client
+}
+
+// NewClient creates and returns a new Client instance initialized with the provided configuration.
+func NewClient(cfg *Config) *Client <span class="cov8" title="1">{
+        cfg.SetDefaults()
+
+        return &amp;Client{
+                config: cfg,
+                http: &amp;http.Client{
+                        Timeout: cfg.Timeout,
+                        Transport: &amp;http.Transport{
+                                DialContext: (&amp;net.Dialer{
+                                        Timeout:       cfg.Transport.Dialer.Timeout,
+                                        Deadline:      cfg.Transport.Dialer.Deadline,
+                                        FallbackDelay: cfg.Transport.Dialer.FallbackDelay,
+                                        KeepAlive:     cfg.Transport.Dialer.KeepAlive,
+                                }).DialContext,
+                                TLSHandshakeTimeout: cfg.Transport.TLSHandshakeTimeout,
+                        },
+                },
+        }
+}</span>
+
+// GetPlayerBans returns Community, VAC, and Economy ban statuses for given players.
+// Example URL: http://api.steampowered.com/ISteamUser/GetPlayerBans/v1/?key=XXXXXXXXXXXXXXXXX&amp;steamids=XXXXXXXX,YYYYY
+func (c *Client) GetPlayerBans(steamIDs ...string) ([]PlayerBans, error) <span class="cov8" title="1">{
+        response := GetPlayerBansResponse{}
+
+        // Return empty ban history with disabled client.
+        if c.config.Disabled </span><span class="cov0" title="0">{
+                return response.Players, nil
+        }</span>
+
+        <span class="cov8" title="1">uri := c.config.URL + fmt.Sprintf(GetPlayerBansURL, c.config.Key, strings.Join(steamIDs, ","))
+
+        body, err := c.sendRequest(context.Background(), http.MethodGet, uri, http.NoBody)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">if err := json.Unmarshal(body, &amp;response); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return response.Players, nil</span>
+}
+
+// GetServerList returns Steam servers from filter query.
+// Example URL: http://api.steampowered.com/IGameServersService/GetServerList/v1/?key=XXXXXXXXXXXXXXXXX&amp;limit=X&amp;filter=F
+func (c *Client) GetServerList(filter *GetServerListFilter) ([]Server, error) <span class="cov8" title="1">{
+        response := GetServerListResponse{}
+
+        // Return empty servers list with disabled client.
+        if c.config.Disabled </span><span class="cov0" title="0">{
+                return response.Response.Servers, nil
+        }</span>
+
+        <span class="cov8" title="1">limit := filter.Limit
+        if limit == 0 </span><span class="cov8" title="1">{
+                limit = DefaultLimit
+        }</span>
+
+        <span class="cov8" title="1">uri := c.config.URL + fmt.Sprintf(GetServerListURL, c.config.Key, limit, filter.String())
+
+        body, err := c.sendRequest(context.Background(), http.MethodGet, uri, http.NoBody)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">if err := json.Unmarshal(body, &amp;response); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return c.filterServers(response.Response.Servers, filter), nil</span>
+}
+
+func (c *Client) sendRequest(ctx context.Context, method, uri string, body io.Reader) ([]byte, error) <span class="cov8" title="1">{
+        req, err := http.NewRequestWithContext(ctx, method, uri, body)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">res, err := c.http.Do(req)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">if res != nil </span><span class="cov8" title="1">{
+                defer res.Body.Close()
+        }</span> else<span class="cov0" title="0"> {
+                return nil, ErrEmptyResponse
+        }</span>
+
+        <span class="cov8" title="1">if res.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("%w: %d %s", ErrWrongStatusCode, res.StatusCode, res.Status)
+        }</span>
+
+        <span class="cov8" title="1">resBody, err := io.ReadAll(res.Body)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return resBody, nil</span>
+}
+
+func (c *Client) filterServers(servers []Server, filter *GetServerListFilter) []Server <span class="cov8" title="1">{
+        if filter.NoHidden || filter.NoDefaultServers </span><span class="cov8" title="1">{
+                removeAddrs := make(map[string]bool)
+
+                for i := range servers </span><span class="cov8" title="1">{
+                        server := &amp;servers[i]
+
+                        if filter.NoHidden &amp;&amp; strings.Contains(server.GameType, "hidden") </span><span class="cov0" title="0">{
+                                removeAddrs[server.Addr] = true
+
+                                continue</span>
+                        }
+
+                        <span class="cov8" title="1">if filter.NoDefaultServers </span><span class="cov8" title="1">{
+                                for _, name := range c.config.DefaultServerNames </span><span class="cov8" title="1">{
+                                        if server.Name == name </span><span class="cov8" title="1">{
+                                                removeAddrs[server.Addr] = true
+
+                                                continue</span>
+                                        }
+                                }
+                        }
+                }
+
+                <span class="cov8" title="1">servers = c.removeFilteredServers(servers, removeAddrs)</span>
+        }
+
+        <span class="cov8" title="1">sort.Slice(servers, func(i, j int) bool </span><span class="cov8" title="1">{
+                return servers[i].Players &gt; servers[j].Players
+        }</span>)
+
+        <span class="cov8" title="1">return servers</span>
+}
+
+func (c *Client) removeFilteredServers(servers []Server, addrs map[string]bool) []Server <span class="cov8" title="1">{
+        result := make([]Server, 0, len(servers))
+
+        for i := range servers </span><span class="cov8" title="1">{
+                if _, ok := addrs[servers[i].Addr]; !ok </span><span class="cov8" title="1">{
+                        result = append(result, servers[i])
+                }</span>
+        }
+
+        <span class="cov8" title="1">return result</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package steamweb
+
+import (
+        "errors"
+        "fmt"
+        "time"
+)
+
+var ErrConfigUndefinedParam = errors.New("config param is not defined")
+
+const (
+        DefaultSteamURL            = "https://api.steampowered.com"
+        DefaultTimeout             = 10 * time.Second
+        DefaultTLSHandshakeTimeout = 5 * time.Second
+        DefaultDialerTimeout       = 5 * time.Second
+        DefaultLimit               = 50000
+)
+
+type (
+        Config struct {
+                Disabled bool `json:"disabled" yaml:"disabled"`
+
+                // Key is access api key for Steam requests.
+                Key string `json:"key" yaml:"key"`
+
+                // URL is a Steam Web API url string.
+                URL string `json:"url" yaml:"url"`
+
+                // Timeout specifies a time limit for requests made by this
+                // Client. The timeout includes connection time, any
+                // redirects, and reading the response body. The timer remains
+                // running after Get, Head, Post, or Do return and will
+                // interrupt reading of the Response.Body.
+                //
+                // The default is 10 seconds.
+                Timeout time.Duration `json:"timeout" yaml:"timeout"`
+
+                // Transport is a configuration settings for the implementation
+                // of RoundTripper that supports Openapi, HTTPS, and Openapi proxies.
+                Transport struct {
+                        // A Dialer contains options for connecting to an address.
+                        Dialer Dialer `json:"dialer" yaml:"dialer"`
+
+                        // TLSHandshakeTimeout specifies the maximum amount of time waiting to
+                        // wait for a TLS handshake. Zero means no timeout.
+                        TLSHandshakeTimeout time.Duration `json:"tls_handshake_timeout" yaml:"tls_handshake_timeout"`
+                } `json:"transport" yaml:"transport"`
+
+                Limit int `json:"limit" yaml:"limit"`
+
+                DefaultServerNames []string `json:"default_server_names" yaml:"default_server_names"`
+        }
+
+        Dialer struct {
+                // Timeout is the maximum amount of time a dial will wait for
+                // a connect to complete. If Deadline is also set, it may fail
+                // earlier.
+                //
+                // The default is 5 seconds.
+                //
+                // When using TCP and dialing a host name with multiple IP
+                // addresses, the timeout may be divided between them.
+                //
+                // With or without a timeout, the operating system may impose
+                // its own earlier timeout. For instance, TCP timeouts are
+                // often around 3 minutes.
+                Timeout time.Duration `json:"timeout" yaml:"timeout"`
+
+                // Deadline is the absolute point in time after which dials
+                // will fail. If Timeout is set, it may fail earlier.
+                // Zero means no deadline, or dependent on the operating system
+                // as with the Timeout option.
+                Deadline time.Time `json:"deadline" yaml:"deadline"`
+
+                // FallbackDelay specifies the length of time to wait before
+                // spawning a fallback connection, when DualStack is enabled.
+                // If zero, a default delay of 300ms is used.
+                FallbackDelay time.Duration `json:"fallback_delay" yaml:"fallback_delay"`
+
+                // KeepAlive specifies the keep-alive period for an active
+                // network connection.
+                // If zero, keep-alives are not enabled. Network protocols
+                // that do not support keep-alives ignore this field.
+                KeepAlive time.Duration `json:"keep_alive" yaml:"keep_alive"`
+        }
+)
+
+func (cfg *Config) Validate() error <span class="cov8" title="1">{
+        // Do not validate config for disabled client.
+        if cfg.Disabled </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">if cfg.Key == "" </span><span class="cov0" title="0">{
+                return fmt.Errorf("%w: %s", ErrConfigUndefinedParam, "key")
+        }</span>
+
+        <span class="cov8" title="1">if cfg.URL == "" </span><span class="cov0" title="0">{
+                return fmt.Errorf("%w: %s", ErrConfigUndefinedParam, "url")
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+func (cfg *Config) SetDefaults() <span class="cov8" title="1">{
+        if cfg.URL == "" </span><span class="cov0" title="0">{
+                cfg.URL = DefaultSteamURL
+        }</span>
+
+        <span class="cov8" title="1">if cfg.Timeout == 0 </span><span class="cov8" title="1">{
+                cfg.Timeout = DefaultTimeout
+        }</span>
+
+        <span class="cov8" title="1">if cfg.Transport.TLSHandshakeTimeout == 0 </span><span class="cov8" title="1">{
+                cfg.Transport.TLSHandshakeTimeout = DefaultTLSHandshakeTimeout
+        }</span>
+
+        <span class="cov8" title="1">if cfg.Transport.Dialer.Timeout == 0 </span><span class="cov8" title="1">{
+                cfg.Transport.Dialer.Timeout = DefaultDialerTimeout
+        }</span>
+
+        <span class="cov8" title="1">if cfg.Limit == 0 </span><span class="cov8" title="1">{
+                cfg.Limit = DefaultLimit
+        }</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package steamweb
+
+import (
+        "errors"
+        "fmt"
+        "strconv"
+        "strings"
+)
+
+var ErrRequiredParam = errors.New("param is required")
+
+// GetServerListFilter represents the filter parameters used when querying game servers
+// from the Steam server browser. Each field corresponds to a specific filter that can
+// be applied to narrow down the server list results.
+// The JSON tags match the actual query parameters used in the Steam server browser protocol.
+//
+// See: https://developer.valvesoftware.com/wiki/Master_Server_Query_Protocol.
+type GetServerListFilter struct {
+        // NotOr is a special filter, specifies that servers matching any of the following [x]
+        // conditions should not be returned.
+        // Usage: \nor\[x].
+        NotOr []string `json:"nor,omitempty"`
+        // NotAnd is a special filter, specifies that servers matching all of the following [x]
+        // conditions should not be returned.
+        // Usage: \nand\[x].
+        NotAnd []string `json:"nand,omitempty"`
+        // Dedicated is a filter for servers running dedicated.
+        // Usage: \dedicated\1.
+        Dedicated bool `json:"dedicated,omitempty"`
+        // Secure is a filter for servers using anti-cheat technology (VAC, but potentially others as well).
+        // Usage: \secure\1.
+        Secure bool `json:"secure,omitempty"`
+        // GameDir is a filter for servers running the specified modification (ex. cstrike).
+        // Usage: \gamedir\[mod].
+        GameDir string `json:"gamedir,omitempty"`
+        // Map is a filter for servers running the specified map (ex. cs_italy).
+        // Usage: \map\[map].
+        Map string `json:"map,omitempty"`
+        // Linux is a filter for servers running on a Linux platform.
+        // Usage: \linux\1.
+        Linux bool `json:"linux,omitempty"`
+        // NoPassword is a filer for servers that are not password protected.
+        // Usage: \password\0.
+        NoPassword bool `json:"password,omitempty"`
+        // NotEmpty is a filter for servers that are not empty.
+        // Usage: \empty\1.
+        NotEmpty bool `json:"empty,omitempty"`
+        // NotFull is a filter for servers that are not full.
+        // Usage: \full\1.
+        NotFull bool `json:"full,omitempty"`
+        // Proxy is a filter for servers that are spectator proxies.
+        // Usage: \proxy\1.
+        Proxy bool `json:"proxy,omitempty"`
+        // AppID is a filer for servers that are running game [appid].
+        // Usage: \appid\[appid].
+        AppID int `json:"appid,omitempty"`
+        // NotAppID is a filter for servers that are NOT running game [appid].
+        // This was introduced to block Left 4 Dead games from the Steam Server Browser.
+        // Usage: \napp\[appid].
+        NotAppID int `json:"napp,omitempty"`
+        // NoPlayers is a filer for servers that are empty.
+        // Usage: \noplayers\1.
+        NoPlayers bool `json:"noplayers,omitempty"`
+        // Whitelisted is a filter for servers that are whitelisted.
+        // Usage: \white\1.
+        Whitelisted bool `json:"white,omitempty"`
+        // GameTypeTags is a filer for servers with all of the given tag(s) in sv_tags.
+        // Usage: \gametype\[tag,…].
+        GameTypeTags []string `json:"gametype,omitempty"`
+        // GameDataTags is a filer for servers with all of the given tag(s) in their ‘hidden’ tags (L4D2).
+        // Usage: \gamedata\[tag,…].
+        GameDataTags []string `json:"gamedata,omitempty"`
+        // GameDataOrTags is a filer for servers with any of the given tag(s) in their ‘hidden’ tags (L4D2).
+        // Usage: \gamedataor\[tag,…]
+        GameDataOrTags []string `json:"gamedataor,omitempty"`
+        // NameMatch is a filer for servers with their hostname matching [hostname] (can use * as a wildcard).
+        // Usage: \name_match\[hostname].
+        NameMatch string `json:"name_match,omitempty"`
+        // VersionMatch is a filer for servers running version [version] (can use * as a wildcard).
+        // Usage: \version_match\[version].
+        VersionMatch string `json:"version_match,omitempty"`
+        // CollapseAddrHash is a filer for that returns only one server for each unique IP address matched.
+        // Usage: \collapse_addr_hash\1.
+        CollapseAddrHash bool `json:"collapse_addr_hash,omitempty"`
+        // GameAddr is a filer for that returns only servers on the specified IP address (port supported and optional).
+        // Usage: \gameaddr\[ip].
+        GameAddr string `json:"gameaddr,omitempty"`
+
+        // Custom filters - not provided by Steam.
+
+        // NoHidden is a custom filer for servers that are not hidden.
+        NoHidden bool `json:"nohidden,omitempty"`
+        // NoDefaultServers is a custom filer for servers that has a name that differs from the default name.
+        NoDefaultServers bool `json:"no_default_servers,omitempty"`
+        // Limit limits response.
+        Limit int `json:"limit,omitempty"`
+}
+
+// String converts fields to url part with params.
+func (g *GetServerListFilter) String() string <span class="cov8" title="1">{ //nolint:funlen,cyclop // I don't care
+        query := `\appid\` + strconv.Itoa(g.AppID)
+
+        if g.Dedicated </span><span class="cov0" title="0">{
+                query += `\dedicated\1`
+        }</span>
+
+        <span class="cov8" title="1">if g.Secure </span><span class="cov0" title="0">{
+                query += `\secure\1`
+        }</span>
+
+        <span class="cov8" title="1">if g.GameDir != "" </span><span class="cov0" title="0">{
+                query += `\gamedir\` + g.GameDir
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if g.Map != "" </span><span class="cov0" title="0">{
+                query += `\map\` + g.Map
+        }</span>
+
+        <span class="cov8" title="1">if g.Linux </span><span class="cov0" title="0">{
+                query += `\linux\1`
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if g.NoPassword </span><span class="cov0" title="0">{
+                query += `\password\0`
+        }</span>
+
+        <span class="cov8" title="1">if g.NotEmpty </span><span class="cov0" title="0">{
+                query += `\empty\1`
+        }</span>
+
+        <span class="cov8" title="1">if g.NotFull </span><span class="cov0" title="0">{
+                query += `\full\1`
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if g.Proxy </span><span class="cov0" title="0">{
+                query += `\proxy\1`
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if g.NotAppID != 0 </span><span class="cov0" title="0">{
+                query += `\napp\` + strconv.Itoa(g.NotAppID)
+        }</span>
+
+        <span class="cov8" title="1">if g.NoPlayers </span><span class="cov0" title="0">{
+                query += `\noplayers\1`
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if g.Whitelisted </span><span class="cov0" title="0">{
+                query += `\white\1`
+        }</span>
+
+        <span class="cov8" title="1">if len(g.GameTypeTags) != 0 </span><span class="cov0" title="0">{
+                query += `\gametype\` + strings.Join(g.GameTypeTags, `;`)
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if len(g.GameDataTags) != 0 </span><span class="cov0" title="0">{
+                query += `\gamedata\` + strings.Join(g.GameDataTags, `,`)
+        }</span>
+
+        // Not working in PZ.
+        <span class="cov8" title="1">if len(g.GameDataOrTags) != 0 </span><span class="cov0" title="0">{
+                query += `\gamedataor\` + strings.Join(g.GameDataOrTags, `,`)
+        }</span>
+
+        <span class="cov8" title="1">if g.NameMatch != "" </span><span class="cov0" title="0">{
+                query += `\name_match\*` + g.NameMatch + `*`
+        }</span>
+
+        <span class="cov8" title="1">return query</span>
+}
+
+func (g *GetServerListFilter) Validate() error <span class="cov0" title="0">{
+        if g.AppID == 0 </span><span class="cov0" title="0">{
+                return fmt.Errorf("%w: %s", ErrRequiredParam, "appid")
+        }</span>
+
+        <span class="cov0" title="0">return nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
